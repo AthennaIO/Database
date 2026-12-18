@@ -762,15 +762,25 @@ export class BaseModel {
     const createdAt = schema.getCreatedAtColumn()
     const updatedAt = schema.getUpdatedAtColumn()
     const deletedAt = schema.getDeletedAtColumn()
-    const attributes = Model.isToSetAttributes ? Model.attributes() : {}
+    const isNew = !this.isPersisted()
 
-    Object.keys(attributes).forEach(key => {
-      if (this[key]) {
-        return
-      }
+    /**
+     * The default attributes are for a new row only. A row that already
+     * exists keeps what it has: filling a default here would make it dirty
+     * and write it over the stored value. A value set on purpose, even
+     * `false`, `0` or `''`, is never replaced by the default.
+     */
+    if (isNew) {
+      const attributes = Model.isToSetAttributes ? Model.attributes() : {}
 
-      this[key] = attributes[key]
-    })
+      Object.keys(attributes).forEach(key => {
+        if (this[key] !== undefined && this[key] !== null) {
+          return
+        }
+
+        this[key] = attributes[key]
+      })
+    }
 
     if (createdAt && this[createdAt.property] === undefined) {
       this[createdAt.property] = date
@@ -783,8 +793,6 @@ export class BaseModel {
     if (deletedAt && this[deletedAt.property] === undefined) {
       this[deletedAt.property] = null
     }
-
-    const isNew = !this.isPersisted()
 
     await schema.fireHooks('beforeSave', this)
     await schema.fireHooks(isNew ? 'beforeCreate' : 'beforeUpdate', this)
@@ -914,15 +922,6 @@ export class BaseModel {
     const createdAt = schema.getCreatedAtColumn()
     const updatedAt = schema.getUpdatedAtColumn()
     const deletedAt = schema.getDeletedAtColumn()
-    const attributes = Model.isToSetAttributes ? Model.attributes() : {}
-
-    Object.keys(attributes).forEach(key => {
-      if (this[key]) {
-        return
-      }
-
-      this[key] = attributes[key]
-    })
 
     if (createdAt && this[createdAt.property] === undefined) {
       this[createdAt.property] = date

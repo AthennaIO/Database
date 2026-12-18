@@ -661,12 +661,13 @@ export class ModelQueryBuilder<
 
     const date = new Date()
     const updatedAt = this.schema.getUpdatedAtColumn()
-    const attributes = this.isToSetAttributes ? this.Model.attributes() : {}
 
-    const parsed = this.schema.propertiesToColumnNames(data, {
-      attributes,
-      cleanPersist
-    })
+    /**
+     * An update writes only the values it was given. The default attributes
+     * are for new rows: applied here they would overwrite every column the
+     * update did not mention with its default.
+     */
+    const parsed = this.schema.propertiesToColumnNames(data, { cleanPersist })
 
     if (updatedAt && parsed[updatedAt.name] === undefined) {
       parsed[updatedAt.name] = date
@@ -714,14 +715,14 @@ export class ModelQueryBuilder<
 
     const date = new Date()
     const updatedAt = this.schema.getUpdatedAtColumn()
-    const attributes = this.isToSetAttributes ? this.Model.attributes() : {}
 
-    const parsed = this.schema.propertiesToColumnNames(
-      { ...data, [this.DELETED_AT_PROP]: null } as any,
-      {
-        attributes
-      }
-    )
+    /**
+     * Restoring is an update of rows that exist: no default attributes.
+     */
+    const parsed = this.schema.propertiesToColumnNames({
+      ...data,
+      [this.DELETED_AT_PROP]: null
+    } as any)
 
     if (updatedAt && parsed[updatedAt.name] === undefined) {
       parsed[updatedAt.name] = date
@@ -761,7 +762,7 @@ export class ModelQueryBuilder<
 
   /**
    * Enable/disable setting the default attributes properties
-   * when creating/updating models.
+   * when creating models. Updates never set them.
    */
   public setAttributes(value: boolean) {
     this.isToSetAttributes = value

@@ -695,24 +695,20 @@ export default class BaseModelTest {
 
     await user.save()
 
-    assert.calledWith(
-      Database.driver.update,
-      Mock.match({ id: '2', name: 'txsoura', metadata1: 'random-1', metadata2: 'random-2' })
-    )
+    assert.calledWith(Database.driver.update, Mock.match({ id: '2', name: 'txsoura' }))
+    assert.notCalledWith(Database.driver.update, Mock.match({ metadata1: 'random-1' }))
     assert.containSubset(user, {
       id: '2',
       name: 'txsoura',
-      metadata1: 'random-1',
-      metadata2: 'random-2',
       deletedAt: null
     })
   }
 
   @Test()
-  public async shouldUpdateValuesIfAttributesOrDefaultColumnValuesChangeTheModel({ assert }: Context) {
+  public async shouldNeverWriteDefaultAttributesWhenSavingAModelThatExists({ assert }: Context) {
     Mock.when(Database.driver, 'where').return(undefined)
     Mock.when(Database.driver, 'find').resolve(undefined)
-    Mock.when(Database.driver, 'update').resolve({ id: '1', name: 'lenon' })
+    Mock.when(Database.driver, 'update').resolve({ id: '1', name: 'txsoura' })
 
     const user = new User()
 
@@ -721,16 +717,31 @@ export default class BaseModelTest {
 
     user.setOriginal()
 
+    user.name = 'txsoura'
+
     await user.save()
 
-    assert.calledWith(Database.driver.update, Mock.match({ metadata1: 'random-1', metadata2: 'random-2' }))
-    assert.containSubset(user, {
-      id: '1',
-      name: 'lenon',
-      metadata1: 'random-1',
-      metadata2: 'random-2',
-      deletedAt: null
-    })
+    assert.calledOnceWith(Database.driver.update, Mock.match({ name: 'txsoura' }))
+    assert.notCalledWith(Database.driver.update, Mock.match({ metadata1: 'random-1' }))
+    assert.notCalledWith(Database.driver.update, Mock.match({ metadata2: 'random-2' }))
+    assert.isUndefined(user.metadata1)
+    assert.isUndefined(user.metadata2)
+  }
+
+  @Test()
+  public async shouldKeepAFalsyValueSetOnPurposeWhenCreatingModelUsingSaveMethod({ assert }: Context) {
+    Mock.when(Database.driver, 'find').resolve(undefined)
+    Mock.when(Database.driver, 'createMany').resolve([{ id: '1', name: 'lenon', metadata1: '' }])
+
+    const user = new User()
+
+    user.id = '1'
+    user.name = 'lenon'
+    user.metadata1 = ''
+
+    await user.save()
+
+    assert.calledWith(Database.driver.createMany, [Mock.match({ metadata1: '', metadata2: 'random-2' })])
   }
 
   @Test()
@@ -958,7 +969,7 @@ export default class BaseModelTest {
   }
 
   @Test()
-  public async shouldApplyAttributesWhenRestoringModel({ assert }: Context) {
+  public async shouldNotApplyDefaultAttributesWhenRestoringModel({ assert }: Context) {
     Mock.when(Database.driver, 'find').resolve(undefined)
     Mock.when(Database.driver, 'update').resolve({ id: '1', name: 'lenon', deletedAt: null })
     Mock.when(Database.driver, 'where').return(undefined)
@@ -976,7 +987,9 @@ export default class BaseModelTest {
     await user.restore()
 
     assert.isNull(user.deletedAt)
+    assert.isUndefined(user.metadata1)
     assert.calledOnce(Database.driver.update)
+    assert.notCalledWith(Database.driver.update, Mock.match({ metadata1: 'random-1' }))
   }
 
   @Test()

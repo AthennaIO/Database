@@ -775,21 +775,20 @@ export default class ModelQueryBuilderTest {
   }
 
   @Test()
-  public async shouldBeAbleToAutomaticallyDefineDefaultAttributesWhenUsingCreateOrUpdateMethodToUpdateData({
-    assert
-  }: Context) {
+  public async shouldNotSetDefaultAttributesWhenUsingCreateOrUpdateMethodToUpdateData({ assert }: Context) {
     const dataToCreateOrUpdate = { id: '1', name: 'Updated User' }
     Mock.when(Database.driver, 'find').resolve(dataToCreateOrUpdate)
     Mock.when(Database.driver, 'update').resolve(dataToCreateOrUpdate)
 
     const result = await User.query().uniqueValidation(false).createOrUpdate(dataToCreateOrUpdate)
 
-    assert.calledOnceWith(Database.driver.update, Mock.match({ metadata1: 'random-1' }))
+    assert.calledOnceWith(Database.driver.update, Mock.match({ name: 'Updated User' }))
+    assert.notCalledWith(Database.driver.update, Mock.match({ metadata1: 'random-1' }))
     assert.instanceOf(result, User)
   }
 
   @Test()
-  public async shouldBeAbleToAutomaticallyDefineDefaultAttributesWhenUsingCreateOrUpdateMethodToUpdateDataEvenIfPersistIsFalse({
+  public async shouldNotSetDefaultAttributesWhenUsingCreateOrUpdateMethodToUpdateDataEvenIfPersistIsFalse({
     assert
   }: Context) {
     const dataToCreateOrUpdate = { id: '1', name: 'Updated User' }
@@ -798,7 +797,7 @@ export default class ModelQueryBuilderTest {
 
     const result = await User.query().uniqueValidation(false).createOrUpdate(dataToCreateOrUpdate)
 
-    assert.calledOnceWith(Database.driver.update, Mock.match({ metadata1: 'random-1', metadata2: 'random-2' }))
+    assert.notCalledWith(Database.driver.update, Mock.match({ metadata2: 'random-2' }))
     assert.instanceOf(result, User)
   }
 
@@ -828,7 +827,10 @@ export default class ModelQueryBuilderTest {
   public async shouldNotBeAbleToUpdateDataWhenIsUniqueIsDefined({ assert }: Context) {
     Mock.when(Database.driver, 'find').resolve({ id: '1' })
 
-    await assert.rejects(() => User.query().uniqueValidation(true).update({ id: '1' }), UniqueValueException)
+    await assert.rejects(
+      () => User.query().uniqueValidation(true).update({ email: 'lenon@athenna.io' }),
+      UniqueValueException
+    )
   }
 
   @Test()
@@ -867,7 +869,7 @@ export default class ModelQueryBuilderTest {
   }
 
   @Test()
-  public async shouldBeAbleToAutomaticallyDefineDefaultAttributesWhenUsingUpdateMethod({ assert }: Context) {
+  public async shouldNotSetDefaultAttributesWhenUsingUpdateMethod({ assert }: Context) {
     const dataToUpdate = { name: 'Updated User' }
     const updatedData = { id: '1', ...dataToUpdate }
     Mock.when(Database.driver, 'find').resolve(updatedData)
@@ -875,14 +877,13 @@ export default class ModelQueryBuilderTest {
 
     const result = await User.query().uniqueValidation(false).update(dataToUpdate)
 
-    assert.calledOnceWith(Database.driver.update, Mock.match({ metadata1: 'random-1' }))
+    assert.calledOnceWith(Database.driver.update, Mock.match({ name: 'Updated User' }))
+    assert.notCalledWith(Database.driver.update, Mock.match({ metadata1: 'random-1' }))
     assert.instanceOf(result, User)
   }
 
   @Test()
-  public async shouldBeAbleToAutomaticallyDefineDefaultAttributesWhenUsingUpdateMethodEvenIfPersistIsFalse({
-    assert
-  }: Context) {
+  public async shouldNotSetDefaultAttributesWhenUsingUpdateMethodEvenIfPersistIsFalse({ assert }: Context) {
     const dataToUpdate = { name: 'Updated User' }
     const updatedData = { id: '1', ...dataToUpdate }
     Mock.when(Database.driver, 'find').resolve(undefined)
@@ -890,7 +891,7 @@ export default class ModelQueryBuilderTest {
 
     const result = await User.query().update(dataToUpdate)
 
-    assert.calledOnceWith(Database.driver.update, Mock.match({ metadata1: 'random-1', metadata2: 'random-2' }))
+    assert.notCalledWith(Database.driver.update, Mock.match({ metadata2: 'random-2' }))
     assert.instanceOf(result, User)
   }
 
@@ -955,9 +956,7 @@ export default class ModelQueryBuilderTest {
   }
 
   @Test()
-  public async shouldBeAbleToAutomaticallyDefineDefaultAttributesWhenUsingUpdateMethodToUpdateMany({
-    assert
-  }: Context) {
+  public async shouldNotSetDefaultAttributesWhenUsingUpdateMethodToUpdateMany({ assert }: Context) {
     const dataToUpdate = { name: 'Updated User' }
     const updatedData = [
       { id: '1', name: 'Updated User' },
@@ -968,14 +967,13 @@ export default class ModelQueryBuilderTest {
 
     const result = await User.query().update(dataToUpdate)
 
-    assert.calledOnceWith(Database.driver.update, Mock.match({ metadata1: 'random-1' }))
+    assert.calledOnceWith(Database.driver.update, Mock.match({ name: 'Updated User' }))
+    assert.notCalledWith(Database.driver.update, Mock.match({ metadata1: 'random-1' }))
     assert.instanceOf(result[0], User)
   }
 
   @Test()
-  public async shouldBeAbleToAutomaticallyDefineDefaultAttributesWhenUsingUpdateMethodToUpdateManyEvenIfPersistIsFalse({
-    assert
-  }: Context) {
+  public async shouldNotSetDefaultAttributesWhenUsingUpdateMethodToUpdateManyEvenIfPersistIsFalse({ assert }: Context) {
     const dataToUpdate = { name: 'Updated User' }
     const updatedData = [
       { id: '1', name: 'Updated User' },
@@ -986,7 +984,7 @@ export default class ModelQueryBuilderTest {
 
     const result = await User.query().uniqueValidation(false).update(dataToUpdate)
 
-    assert.calledOnceWith(Database.driver.update, Mock.match({ metadata1: 'random-1', metadata2: 'random-2' }))
+    assert.notCalledWith(Database.driver.update, Mock.match({ metadata2: 'random-2' }))
     assert.instanceOf(result[0], User)
   }
 
@@ -998,6 +996,17 @@ export default class ModelQueryBuilderTest {
     await User.query().delete()
 
     assert.notCalled(Database.driver.delete)
+  }
+
+  @Test()
+  public async shouldNotSetDefaultAttributesWhenSoftDeletingData({ assert }: Context) {
+    Mock.when(Database.driver, 'find').resolve(undefined)
+    Mock.when(Database.driver, 'update').resolve([])
+
+    await User.query().delete()
+
+    assert.calledOnce(Database.driver.update)
+    assert.notCalledWith(Database.driver.update, Mock.match({ metadata1: 'random-1' }))
   }
 
   @Test()
@@ -1056,6 +1065,7 @@ export default class ModelQueryBuilderTest {
 
     assert.instanceOf(result, User)
     assert.calledOnceWith(Database.driver.update, Mock.match({ deletedAt: null }))
+    assert.notCalledWith(Database.driver.update, Mock.match({ metadata1: 'random-1' }))
   }
 
   @Test()
