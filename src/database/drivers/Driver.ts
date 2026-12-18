@@ -16,11 +16,21 @@ import {
   type PaginationOptions
 } from '@athenna/common'
 
+import type {
+  Direction,
+  Operations,
+  LockOptions,
+  SearchOptions,
+  OrderByOptions,
+  ConnectionOptions,
+  FullTextSearchOptions
+} from '#src/types'
+
 import type { Knex, TableBuilder } from 'knex'
+import { JsonOperation } from '#src/helpers/JsonOperation'
 import type { ModelSchema } from '#src/models/schemas/ModelSchema'
 import type { Transaction } from '#src/database/transactions/Transaction'
 import { EmptyValueException } from '#src/exceptions/EmptyValueException'
-import type { Direction, ConnectionOptions, Operations } from '#src/types'
 import { EmptyColumnException } from '#src/exceptions/EmptyColumnException'
 import { NotFoundDataException } from '#src/exceptions/NotFoundDataException'
 import type { ConstraintViolationException } from '#src/exceptions/ConstraintViolationException'
@@ -302,6 +312,18 @@ export abstract class Driver<Client = any, QB = any> {
   public abstract sync(schema: ModelSchema): Promise<any>
 
   /**
+   * Run the closure while holding an exclusive named lock. Only one
+   * process/connection at a time can hold the lock for a given key,
+   * so concurrent calls with the same key are serialized. The lock is
+   * always released when the closure resolves or rejects.
+   */
+  public abstract lock<T = any>(
+    key: string,
+    closure: () => T | Promise<T>,
+    options?: LockOptions
+  ): Promise<T>
+
+  /**
    * Create a new transaction.
    */
   public abstract startTransaction(): Promise<Transaction<Client, QB>>
@@ -494,14 +516,15 @@ export abstract class Driver<Client = any, QB = any> {
 
   /**
    * Find value in database but returns only the value of
-   * selected column directly.
+   * selected column directly. Returns `undefined` when the
+   * query matches no row, mirroring `find()`.
    */
   public async pluck<T = any, K extends keyof T = keyof T>(
     column: K
   ): Promise<T[K]> {
     const data = await this.find()
 
-    return data[column]
+    return data?.[column]
   }
 
   /**
@@ -573,6 +596,53 @@ export abstract class Driver<Client = any, QB = any> {
    * Update a value in database.
    */
   public abstract update<T = any>(data: Partial<T>): Promise<T | T[]>
+
+  /**
+   * Shallow merge `object` into the JSON `column` atomically: first
+   * level keys replace the existing ones and everything else in the
+   * column is kept. A `NULL` column is treated as `{}`. Sugar for
+   * `update({ [column]: Database.jsonMerge(object) })`, so it
+   * returns the updated rows like `update()`.
+   */
+  public async mergeJson<T = any>(
+    column: string,
+    object: Record<string, any>
+  ): Promise<T | T[]> {
+    return this.update({ [column]: JsonOperation.merge(object) } as any)
+  }
+
+  /**
+   * Increment the number at the JSON `selector` atomically. A
+   * missing key or a `NULL` column counts as `0` and missing
+   * parents are created. Sugar for
+   * `update({ [column]: Database.jsonIncrement(path, by) })`, so it
+   * returns the updated rows like `update()`.
+   */
+  public async incrementJson<T = any>(
+    selector: string,
+    by = 1
+  ): Promise<T | T[]> {
+    const parsed = this.parseJsonSelector(selector)
+
+    if (!parsed) {
+      throw new Error(`Invalid JSON selector: ${selector}`)
+    }
+
+    return this.update({
+      [parsed.column]: JsonOperation.increment(parsed.path, by)
+    } as any)
+  }
+
+  /**
+   * Decrement the number at the JSON `selector` atomically. Same as
+   * `incrementJson(selector, -by)`.
+   */
+  public async decrementJson<T = any>(
+    selector: string,
+    by = 1
+  ): Promise<T | T[]> {
+    return this.incrementJson(selector, -by)
+  }
 
   /**
    * Delete one value in database.
@@ -800,16 +870,17 @@ export abstract class Driver<Client = any, QB = any> {
   /**
    * Set a where statement in your query.
    */
-  public abstract where(
-    statement: any,
-    operation?: string | Operations,
-    value?: any
-  ): this
+  public abstract where(statement: (query: this) => void): this
+  public abstract where(statement: Record<string, any>): this
+  public abstract where(key: string, value: any): this
+  public abstract where(key: string, operation: Operations, value: any): this
 
   /**
    * Set a where not statement in your query.
    */
-  public abstract whereNot(statement: any, value?: any): this
+  public abstract whereNot(statement: (query: this) => void): this
+  public abstract whereNot(statement: Record<string, any>): this
+  public abstract whereNot(key: string, value: any): this
 
   /**
    * Set a where raw statement in your query.
@@ -838,7 +909,23 @@ export abstract class Driver<Client = any, QB = any> {
   /**
    * Set a where ILike statement in your query.
    */
-  public abstract whereILike(statement: any, value?: any): this
+  public abstract whereILike(
+    statement: any,
+    value?: any,
+    options?: SearchOptions
+  ): this
+
+  /**
+   * Set a where full text search statement in your query. The
+   * statement is dialect specific and relies on an index that
+   * YOU must create in your migrations, see each driver for the
+   * exact requirements.
+   */
+  public abstract whereFullText(
+    columns: string | string[],
+    value: string,
+    options?: FullTextSearchOptions
+  ): this
 
   /**
    * Set a where in statement in your query.
@@ -887,21 +974,31 @@ export abstract class Driver<Client = any, QB = any> {
   ): this
 
   /**
+   * Set a where json null statement in your query. Matches when
+   * the key is missing or its value is `null`.
+   */
+  public abstract whereJsonNull(column: string): this
+
+  /**
+   * Set a where json not null statement in your query. Matches
+   * when the key exists and its value is not `null`.
+   */
+  public abstract whereJsonNotNull(column: string): this
+
+  /**
    * Set a or where statement in your query.
    */
-  public abstract orWhere(
-    statement: string | Record<string, any>,
-    operation: string | Record<string, any>,
-    value: Record<string, any>
-  ): this
+  public abstract orWhere(statement: (query: this) => void): this
+  public abstract orWhere(statement: Record<string, any>): this
+  public abstract orWhere(key: string, value: any): this
+  public abstract orWhere(key: string, operation: Operations, value: any): this
 
   /**
    * Set an or where not statement in your query.
    */
-  public abstract orWhereNot(
-    statement: string | Record<string, any>,
-    value: any
-  ): this
+  public abstract orWhereNot(statement: (query: this) => void): this
+  public abstract orWhereNot(statement: Record<string, any>): this
+  public abstract orWhereNot(key: string, value: any): this
 
   /**
    * Set a or where raw statement in your query.
@@ -934,7 +1031,21 @@ export abstract class Driver<Client = any, QB = any> {
   /**
    * Set an or where ILike statement in your query.
    */
-  public abstract orWhereILike(statement: any, value?: any): this
+  public abstract orWhereILike(
+    statement: any,
+    value?: any,
+    options?: SearchOptions
+  ): this
+
+  /**
+   * Set an or where full text search statement in your query.
+   * Same requirements of `whereFullText()`.
+   */
+  public abstract orWhereFullText(
+    columns: string | string[],
+    value: string,
+    options?: FullTextSearchOptions
+  ): this
 
   /**
    * Set an or where in statement in your query.
@@ -983,9 +1094,23 @@ export abstract class Driver<Client = any, QB = any> {
   ): this
 
   /**
+   * Set an or where json null statement in your query.
+   */
+  public abstract orWhereJsonNull(column: string): this
+
+  /**
+   * Set an or where json not null statement in your query.
+   */
+  public abstract orWhereJsonNotNull(column: string): this
+
+  /**
    * Set an order by statement in your query.
    */
-  public abstract orderBy(column: string, direction?: Direction): this
+  public abstract orderBy(
+    column: string,
+    direction?: Direction,
+    options?: OrderByOptions
+  ): this
 
   /**
    * Set an order by raw statement in your query.
@@ -1013,4 +1138,32 @@ export abstract class Driver<Client = any, QB = any> {
    * Set the limit number in your query.
    */
   public abstract limit(number: number): this
+
+  /**
+   * Lock the rows selected by the query for update ("SELECT ... FOR
+   * UPDATE"). Must be used inside a transaction: other transactions
+   * trying to read the same rows with a lock wait until this
+   * transaction ends.
+   */
+  public abstract forUpdate(): this
+
+  /**
+   * Lock the rows selected by the query with a shared lock ("SELECT
+   * ... FOR SHARE"). Must be used inside a transaction: other
+   * transactions can still read the rows, but cannot modify them
+   * until this transaction ends.
+   */
+  public abstract forShare(): this
+
+  /**
+   * Skip rows that are already locked by another transaction instead
+   * of waiting for them. Combine with forUpdate/forShare.
+   */
+  public abstract skipLocked(): this
+
+  /**
+   * Fail immediately if any selected row is already locked by another
+   * transaction instead of waiting. Combine with forUpdate/forShare.
+   */
+  public abstract noWait(): this
 }

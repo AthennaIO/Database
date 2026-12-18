@@ -19,6 +19,7 @@ import {
 
 import { Database } from '#src/facades/Database'
 import { faker, type Faker } from '@faker-js/faker'
+import type { Driver } from '#src/database/drivers/Driver'
 import { ModelSchema } from '#src/models/schemas/ModelSchema'
 import type { ModelColumns, ModelRelations } from '#src/types'
 import { ORIGINAL_SYMBOL } from '#src/constants/OriginalSymbol'
@@ -180,10 +181,12 @@ export class BaseModel {
   /**
    * Create a query builder for the model.
    */
-  public static query<T extends typeof BaseModel>(this: T) {
-    const driver = Database.connection(this.connection()).driver
+  public static query<T extends typeof BaseModel>(
+    this: T
+  ): ModelQueryBuilder<InstanceType<T>, Driver> {
+    const driver: Driver = Database.connection(this.connection()).driver
 
-    return new ModelQueryBuilder<InstanceType<T>, typeof driver>(this, driver)
+    return new ModelQueryBuilder<InstanceType<T>, Driver>(this, driver)
       .setAttributes(this.isToSetAttributes)
       .uniqueValidation(this.isToValidateUnique)
       .nullableValidation(this.isToValidateNullable)
@@ -759,15 +762,25 @@ export class BaseModel {
     const createdAt = schema.getCreatedAtColumn()
     const updatedAt = schema.getUpdatedAtColumn()
     const deletedAt = schema.getDeletedAtColumn()
-    const attributes = Model.isToSetAttributes ? Model.attributes() : {}
+    const isNew = !this.isPersisted()
 
-    Object.keys(attributes).forEach(key => {
-      if (this[key]) {
-        return
-      }
+    /**
+     * The default attributes are for a new row only. A row that already
+     * exists keeps what it has: filling a default here would make it dirty
+     * and write it over the stored value. A value set on purpose, even
+     * `false`, `0` or `''`, is never replaced by the default.
+     */
+    if (isNew) {
+      const attributes = Model.isToSetAttributes ? Model.attributes() : {}
 
-      this[key] = attributes[key]
-    })
+      Object.keys(attributes).forEach(key => {
+        if (this[key] !== undefined && this[key] !== null) {
+          return
+        }
+
+        this[key] = attributes[key]
+      })
+    }
 
     if (createdAt && this[createdAt.property] === undefined) {
       this[createdAt.property] = date
@@ -780,8 +793,6 @@ export class BaseModel {
     if (deletedAt && this[deletedAt.property] === undefined) {
       this[deletedAt.property] = null
     }
-
-    const isNew = !this.isPersisted()
 
     await schema.fireHooks('beforeSave', this)
     await schema.fireHooks(isNew ? 'beforeCreate' : 'beforeUpdate', this)
@@ -911,15 +922,6 @@ export class BaseModel {
     const createdAt = schema.getCreatedAtColumn()
     const updatedAt = schema.getUpdatedAtColumn()
     const deletedAt = schema.getDeletedAtColumn()
-    const attributes = Model.isToSetAttributes ? Model.attributes() : {}
-
-    Object.keys(attributes).forEach(key => {
-      if (this[key]) {
-        return
-      }
-
-      this[key] = attributes[key]
-    })
 
     if (createdAt && this[createdAt.property] === undefined) {
       this[createdAt.property] = date

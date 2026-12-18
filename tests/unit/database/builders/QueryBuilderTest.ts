@@ -820,6 +820,16 @@ export default class QueryBuilderTest {
   }
 
   @Test()
+  public async shouldFilterResultsUsingGivenWhereFullTextClause({ assert }: Context) {
+    Mock.when(FakeDriver, 'whereFullText').resolve(undefined)
+
+    const queryBuilder = new QueryBuilder(FakeDriver, 'users')
+    queryBuilder.whereFullText(['name', 'email'], 'Lenon', { mode: 'boolean' })
+
+    assert.calledOnceWith(FakeDriver.whereFullText, ['name', 'email'], 'Lenon', { mode: 'boolean' })
+  }
+
+  @Test()
   public async shouldFilterResultsUsingGivenWhereInClause({ assert }: Context) {
     Mock.when(FakeDriver, 'whereIn').resolve(undefined)
 
@@ -963,6 +973,16 @@ export default class QueryBuilderTest {
   }
 
   @Test()
+  public async shouldFilterResultsUsingGivenOrWhereFullTextClause({ assert }: Context) {
+    Mock.when(FakeDriver, 'orWhereFullText').resolve(undefined)
+
+    const queryBuilder = new QueryBuilder(FakeDriver, 'users')
+    queryBuilder.orWhereFullText('name', 'Lenon')
+
+    assert.calledOnceWith(FakeDriver.orWhereFullText, 'name', 'Lenon', undefined)
+  }
+
+  @Test()
   public async shouldFilterResultsUsingGivenOrWhereInClause({ assert }: Context) {
     Mock.when(FakeDriver, 'orWhereIn').resolve(undefined)
 
@@ -1084,5 +1104,45 @@ export default class QueryBuilderTest {
     queryBuilder.limit(limitValue)
 
     assert.calledOnceWith(FakeDriver.limit, limitValue)
+  }
+
+  @Test()
+  public async shouldBeAbleToLockRowsForUpdate({ assert }: Context) {
+    Mock.when(FakeDriver, 'forUpdate').resolve(undefined)
+
+    const queryBuilder = new QueryBuilder(FakeDriver, 'users')
+    queryBuilder.forUpdate()
+
+    assert.calledOnce(FakeDriver.forUpdate)
+  }
+
+  @Test()
+  public async shouldBeAbleToLockRowsForShare({ assert }: Context) {
+    Mock.when(FakeDriver, 'forShare').resolve(undefined)
+
+    const queryBuilder = new QueryBuilder(FakeDriver, 'users')
+    queryBuilder.forShare()
+
+    assert.calledOnce(FakeDriver.forShare)
+  }
+
+  @Test()
+  public async shouldBeAbleToSkipLockedRows({ assert }: Context) {
+    Mock.when(FakeDriver, 'skipLocked').resolve(undefined)
+
+    const queryBuilder = new QueryBuilder(FakeDriver, 'users')
+    queryBuilder.skipLocked()
+
+    assert.calledOnce(FakeDriver.skipLocked)
+  }
+
+  @Test()
+  public async shouldBeAbleToFailImmediatelyOnLockedRowsUsingNoWait({ assert }: Context) {
+    Mock.when(FakeDriver, 'noWait').resolve(undefined)
+
+    const queryBuilder = new QueryBuilder(FakeDriver, 'users')
+    queryBuilder.noWait()
+
+    assert.calledOnce(FakeDriver.noWait)
   }
 }

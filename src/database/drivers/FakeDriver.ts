@@ -829,6 +829,48 @@ export class FakeDriver {
   }
 
   /**
+   * Set a where full text search statement in your query.
+   */
+  public static whereFullText() {
+    return this
+  }
+
+  /**
+   * Shallow merge an object into a JSON column.
+   */
+  public static async mergeJson(): Promise<any> {
+    return undefined
+  }
+
+  /**
+   * Increment a number inside a JSON column.
+   */
+  public static async incrementJson(): Promise<any> {
+    return undefined
+  }
+
+  /**
+   * Decrement a number inside a JSON column.
+   */
+  public static async decrementJson(): Promise<any> {
+    return undefined
+  }
+
+  /**
+   * Set a where json null statement in your query.
+   */
+  public static whereJsonNull() {
+    return this
+  }
+
+  /**
+   * Set a where json not null statement in your query.
+   */
+  public static whereJsonNotNull() {
+    return this
+  }
+
+  /**
    * Set a where in statement in your query.
    */
   public static whereIn() {
@@ -944,6 +986,27 @@ export class FakeDriver {
   }
 
   /**
+   * Set an or where full text search statement in your query.
+   */
+  public static orWhereFullText() {
+    return this
+  }
+
+  /**
+   * Set an or where json null statement in your query.
+   */
+  public static orWhereJsonNull() {
+    return this
+  }
+
+  /**
+   * Set an or where json not null statement in your query.
+   */
+  public static orWhereJsonNotNull() {
+    return this
+  }
+
+  /**
    * Set an or where in statement in your query.
    */
   public static orWhereIn() {
@@ -1041,6 +1104,45 @@ export class FakeDriver {
    */
   public static limit() {
     return this
+  }
+
+  /**
+   * Lock the rows selected by the query for update.
+   */
+  public static forUpdate() {
+    return this
+  }
+
+  /**
+   * Lock the rows selected by the query with a shared lock.
+   */
+  public static forShare() {
+    return this
+  }
+
+  /**
+   * Skip rows that are already locked by another transaction.
+   */
+  public static skipLocked() {
+    return this
+  }
+
+  /**
+   * Fail immediately if any selected row is already locked.
+   */
+  public static noWait() {
+    return this
+  }
+
+  /**
+   * Run the closure while holding an exclusive named lock. The fake
+   * driver just runs the closure.
+   */
+  public static async lock<T = any>(
+    _key: string,
+    closure: () => T | Promise<T>
+  ): Promise<T> {
+    return closure()
   }
 
   public static isUsingJsonSelector() {

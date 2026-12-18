@@ -18,6 +18,11 @@ export const MONGO_OPERATIONS_DICTIONARY = {
   '<': '$lt',
   '<=': '$lte',
   '<>': '$ne',
+  '!=': '$ne',
   like: '$regex',
-  ilike: '$regex'
+  ilike: '$regex',
+  'not like': '$not',
+  'not ilike': '$not',
+  in: '$in',
+  'not in': '$nin'
 }
